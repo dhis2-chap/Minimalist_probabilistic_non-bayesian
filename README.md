@@ -1,5 +1,5 @@
-# Minimalist example of model integration with lagged features 
-This document demonstrates a minimalist example of how to write a functional CHAP-compatible forecasting model with lagged features. The example is based on the same simplistic regression as the "minimalist_multiregion" model, but also demonstrates how to include lagged features in your model.  
+# Minimalist example of uncertainty quantification with manual standard deviation calculation
+This document demonstrates a minimalist example of how to write a functional CHAP-compatible forecasting model that generates probabilistic predictions by manually calculating uncertainty estimates. The example extends the lagged features tutorial by using standard Linear Regression with manually computed residual standard deviation, enabling the generation of multiple samples from the predictive distribution.  
 
 ## Running the model without CHAP integration
 The example can be run in isolation (e.g. from the command line) using the file isolated_run.py:
@@ -7,35 +7,47 @@ The example can be run in isolation (e.g. from the command line) using the file 
 python isolated_run.py  
 ```
 
-For details on code files and data, please consult the "minimalist_multiregion" model. The only differences are that:
+For details on code files and data, please consult the "minimalist_example_lag" tutorial. The key differences are:
 
-* The train function (in "train.py") now adds lagged features to the covariate matrix using the "create_lagged_feature" utility function found in "utils.py": 
-```csv
-    create_lagged_feature(X, 'mean_temperature', 1)
-    create_lagged_feature(X, 'rainfall', 1)
-    create_lagged_feature(X, 'disease_cases', 1, df)
-```
-The first row of `mean_temperature_lag_1` and `rainfall_lag_1` is missing because these lagged features require the previous day’s values, which don’t exist for the very first day in the dataset. Therefore we remove the first row from `X`. Correspondingly, we also remove the first row from the target disease_case values `Y` so that inputs and targets are aligned.
-```csv
-    X = cut_top_rows(X, 1)
-    Y = cut_top_rows(Y, 1)
-```
+* The train function (in "train.py") uses standard `LinearRegression` and manually calculates the residual standard deviation. The standard deviation is computed from training residuals and stored alongside the model:
+```python
+    model = LinearRegression()
+    X_train = X.to_numpy(dtype=np.float64, copy=True)
+    Y_train = Y.to_numpy(dtype=np.float64, copy=True)
+    model.fit(X_train, Y_train)
 
-* The `predict` function (in `predict.py`) must create the same lagged features as used during training. Here, however, we have the lagged feature values for the first day in `historic_data_fn`, so we use them to fill in the missing values for the lagged features using the `fill_top_rows_from_historic_last_rows` utility function:
-```csv
-    fill_top_rows_from_historic_last_rows('mean_temperature', 1, X, historic_df)
-        fill_top_rows_from_historic_last_rows('rainfall', 1, X, historic_df)
-```
+    # Calculate residual standard deviation
+    residual_std = calculate_residual_std(model, X_train, Y_train)
 
-Since each prediction now depends on the previous day’s disease cases, we implement an autoregressive loop that iteratively generates predictions for as many time steps as specified by `future_climate_data`:
-```csv
+    # Return model with its standard deviation
+    model_dict = {
+        'model': model,
+        'std': residual_std
+    }
+```
+Note: The conversion to numpy arrays with explicit `dtype=np.float64` ensures compatibility with numpy 2.x. The `calculate_residual_std` function computes: `sqrt(sum of squared residuals / (n - p - 1))` where n is the number of samples and p is the number of features.
+
+* The `predict` function (in `predict.py`) extracts the model and manually calculated standard deviation, then uses them to generate multiple probabilistic samples. Instead of a single point prediction, we generate 100 samples from the predictive distribution:
+```python
+    model_dict = models[location]
+    model = model_dict['model']
+    std = model_dict['std']
+    ...
+    y_one_pred = model.predict(X_input)
+    samples = np.random.normal(y_one_pred, std, size=number_of_samples)
+```
+These samples are stored in columns `sample_0`, `sample_1`, ..., `sample_99`, representing different possible realizations of the forecast given the model's uncertainty.
+
+* The autoregressive prediction loop incorporates uncertainty at each step using the manually calculated standard deviation:
+```python
     prev_disease = historic_df['disease_cases'].iloc[-1]
-        for i in range(X.shape[0]):
-            X.loc[i,last_disease_col] = prev_disease
-            y_one_pred = model.predict(X.iloc[i:i+1])
-            df.loc[i,'sample_0'] = y_one_pred
-
-            prev_disease = y_one_pred
+    for i in range(X.shape[0]):
+        X.loc[i, last_disease_col] = prev_disease
+        X_input = X.iloc[i:i+1].to_numpy(dtype=np.float64, copy=True)
+        y_one_pred = model.predict(X_input)
+        samples = np.random.normal(y_one_pred, std, size=number_of_samples)
+        samples_array[i, :] = samples
+        prev_disease = y_one_pred
 ```
 
 ## Running the minimalist model as part of CHAP
