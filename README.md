@@ -1,11 +1,60 @@
 # Minimalist example of uncertainty quantification with manual standard deviation calculation
-This document demonstrates a minimalist example of how to write a functional CHAP-compatible forecasting model that generates probabilistic predictions by manually calculating uncertainty estimates. The example extends the lagged features tutorial by using standard Linear Regression with manually computed residual standard deviation, enabling the generation of multiple samples from the predictive distribution.  
+This document demonstrates a minimalist example of how to write a functional CHAP-compatible forecasting model that generates probabilistic predictions by manually calculating uncertainty estimates. The example extends the lagged features tutorial by using standard Linear Regression with manually computed residual standard deviation, enabling the generation of multiple samples from the predictive distribution.
+
+## Setting Up the Environment
+Before running this example, you need to have Python installed on your system.
+
+We recommend that you create a virtual environment to isolate the dependencies for this project. This prevents conflicts with other Python projects and keeps your system clean. You can do this using the built-in `venv` module in Python (explained beneath) or by using the tool `uv`. If you are new to virtual environments, you can check out our [guide on virtual environments](https://chap.dhis2.org/tech-intro/virtual-environments/).
+
+If you are on Windows, we assume you are using WSL ([see our terminal setup guide here](https://chap.dhis2.org/tech-intro/terminal/)).
+
+1. Create a virtual environment:
+```bash
+python -m venv venv
+```
+
+2. Activate the virtual environment:
+```bash
+source venv/bin/activate
+```
+
+3. Install the required dependencies:
+```bash
+pip install -r requirements.txt
+```
+
+This will install the following packages:
+- `numpy` - numerical computing
+- `pandas` - data manipulation
+- `scikit-learn` - machine learning (includes LinearRegression)
+- `joblib` - model serialization
+
+## Adding Uncertainty to Any Model
+
+Many models only provide point predictions without uncertainty. This tutorial shows how to add uncertainty estimates to **any** model by calculating the **residual standard deviation** from the training data.
+
+After training, predict on the training data and compute:
+
+```
+residual_std = sqrt(sum of squared residuals / (n - p - 1))
+```
+
+Where:
+- **Residuals** = actual values - predicted values
+- **n** = number of training samples
+- **p** = number of features
+- **n - p - 1** = degrees of freedom, which corrects for the parameters estimated by the model to avoid underestimating uncertainty
+
+This value tells us how much predictions typically deviate from true values, and can be used to generate probabilistic forecasts by sampling from a normal distribution centered on each point prediction.
+
 
 ## Running the model without CHAP integration
 The example can be run in isolation (e.g. from the command line) using the file isolated_run.py:
 ```
-python isolated_run.py  
+python isolated_run.py
 ```
+
+The output predictions will be saved to `./output/`.
 
 For details on code files and data, please consult the "minimalist_example_lag" tutorial. The key differences are:
 
