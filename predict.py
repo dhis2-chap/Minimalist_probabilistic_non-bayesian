@@ -26,7 +26,7 @@ def predict(model_fn, historic_data_fn, future_climatedata_fn, predictions_fn):
         fill_top_rows_from_historic_last_rows('mean_temperature', 1, X, historic_df)
         fill_top_rows_from_historic_last_rows('rainfall', 1, X, historic_df)
 
-        #note: while the predictions will be put in a column sample_0,
+        #note: while the predictions will be put in a column sample_i,
         #the lagged columns need to be named diasese_cases to match features in trained model
         sample_cols = [f'sample_{i}' for i in range(number_of_samples)]
         last_disease_col = get_lagged_col_name('disease_cases', 1)
@@ -42,6 +42,9 @@ def predict(model_fn, historic_data_fn, future_climatedata_fn, predictions_fn):
             # Convert to numpy array with explicit float64 dtype for numpy 2.x compatibility
             X_input = X.iloc[i:i+1].to_numpy(dtype=np.float64, copy=True)
             y_one_pred = model.predict(X_input)
+            # Generate samples from the error distribution
+            # Check residual_analysis.png to see which distribution fits your data best.
+            # Here we use Normal as a default - adjust based on your analysis.
             samples = np.random.normal(y_one_pred, std, size=number_of_samples)
             samples_array[i, :] = samples
             prev_disease = y_one_pred
