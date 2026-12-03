@@ -151,8 +151,10 @@ entry_points:
 
 Run through CHAP:
 ```bash
-chap evaluate --model-name /path/to/this/directory --dataset-name ISIMIP_dengue_harmonized --dataset-country brazil --report-filename report.pdf --ignore-environment --debug
+chap eval --model-name /path/to/this/directory --dataset-csv https://raw.githubusercontent.com/dhis2-chap/chap-core/master/example_data/laos_subset.csv --output-file eval.nc --plot --run-config.ignore-environment --run-config.debug
 ```
+
+This writes the evaluation results to `eval.nc` and a plot to `eval.html`. The example dataset is monthly data for a few provinces in Laos; use your own CSV in the Chap data format to evaluate on other data.
 
 ## Summary
 
